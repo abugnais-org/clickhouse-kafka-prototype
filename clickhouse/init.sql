@@ -1,6 +1,7 @@
 CREATE DATABASE IF NOT EXISTS demo;
 
--- Destination table that stores the consumed rows.
+-- Destination table. ReplacingMergeTree keeps the row with the greatest
+-- created_at for each id, so reprocessed Kafka messages eventually collapse.
 CREATE TABLE IF NOT EXISTS demo.orders
 (
     id String,
@@ -8,8 +9,8 @@ CREATE TABLE IF NOT EXISTS demo.orders
     amount Float64,
     created_at DateTime64(3, 'UTC')
 )
-ENGINE = MergeTree
-ORDER BY (created_at, id);
+ENGINE = ReplacingMergeTree(created_at)
+ORDER BY id;
 
 -- Kafka engine table: streams from the topic, does not store rows itself.
 CREATE TABLE IF NOT EXISTS demo.orders_queue
