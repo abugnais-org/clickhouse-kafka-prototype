@@ -80,8 +80,13 @@ fi
 raw_count=$(docker compose exec -T clickhouse clickhouse-client \
   --query "SELECT count() FROM demo.orders" | tr -d '[:space:]')
 dedup_count=$(docker compose exec -T clickhouse clickhouse-client \
-  --query "SELECT count() FROM demo.orders FINAL" | tr -d '[:space:]')
-echo "Raw rows: ${raw_count}; deduplicated rows (FINAL): ${dedup_count}"
+  --query "SELECT count() FROM demo.orders FINAL WHERE id IN ('1', '2', '3')" | tr -d '[:space:]')
+echo "Raw rows: ${raw_count}; deduplicated rows for ids 1-3 (FINAL): ${dedup_count}"
+
+if [ "$dedup_count" -ne 3 ]; then
+  echo "Expected FINAL to deduplicate ids 1, 2, 3 to 3 rows, found ${dedup_count}." >&2
+  exit 1
+fi
 
 docker compose exec -T clickhouse clickhouse-client \
   --query "SELECT id, customer, amount, created_at FROM demo.orders FINAL ORDER BY id FORMAT PrettyCompact"

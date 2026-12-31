@@ -18,16 +18,18 @@ docker compose up -d
 ./scripts/smoke-test.sh
 ```
 
-The smoke test publishes three JSON orders to Kafka, waits for ClickHouse to consume them, then publishes a duplicate `id=1` with a newer `created_at` and a higher amount. `ReplacingMergeTree` collapses the duplicate by key once merged/queried with `FINAL`. Expected output:
+The smoke test publishes three JSON orders to Kafka, waits for ClickHouse to consume them, then publishes a duplicate `id=1` with a newer `created_at` and a higher amount. `ReplacingMergeTree` collapses the duplicate by key once merged/queried with `FINAL`. Typical output:
 
 ```text
-Raw rows: 4; deduplicated rows (FINAL): 3
+Raw rows: 4; deduplicated rows for ids 1-3 (FINAL): 3
 ┌─id─┬─customer─┬─amount─┬──────────────created_at─┐
 │ 1  │ alice    │     99 │ 2026-12-31 01:00:03.000 │
 │ 2  │ bob      │  17.25 │ 2026-12-31 01:00:01.000 │
 │ 3  │ carol    │    100 │ 2026-12-31 01:00:02.000 │
 └────┴──────────┴────────┴─────────────────────────┘
 ```
+
+The raw row count is illustrative: it can be 3 or 4 depending on whether a background merge already collapsed the duplicate, or higher after at-least-once retries. The `FINAL` count for ids 1-3 must be 3, and the smoke test fails otherwise.
 
 Query it yourself:
 
@@ -83,7 +85,7 @@ docker compose down -v
 - `kafka_skip_broken_messages = 10` skips up to 10 malformed JSON messages per batch so one bad message does not stall the consumer.
 - ClickHouse (8123/9000) and Kafka (29092) are bound to `127.0.0.1` only; adjust `docker-compose.yml` if you need remote access.
 - A one-shot `kafka-init` service creates the `orders` topic before ClickHouse starts.
-- The init SQL runs only when the ClickHouse data volume is first created. After changing `clickhouse/init.sql`, run `docker compose down -v` and start again.
+- The init SQL runs only when the ClickHouse data volume is first created. After changing `clickhouse/init.sql` — including the switch from `MergeTree` to `ReplacingMergeTree` — run `docker compose down -v` and start again; otherwise an existing volume keeps the old schema.
 - Kafka advertises `kafka:9092` to containers and `localhost:29092` to the host (for host-side producers such as `kcat`). The ClickHouse config points at `kafka:9092`.
 - The smoke test truncates `demo.orders` before producing, so stale rows from an earlier run do not hide a broken pipeline.
 - `kafka_group_name` (`clickhouse_orders`) is the ClickHouse consumer group. Reset offsets by truncating `demo.orders` and recreating the view/table with a new group name if needed.
