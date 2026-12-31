@@ -1,0 +1,33 @@
+name: ai-review
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reject fork pull requests
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::AI review is limited to branches in this repository."
+          exit 1
+
+  ai-review:
+    needs: guard
+    uses: abugnais-org/ai-review-workflow/.github/workflows/review.yml@a05eadf810ae5bd42cf2f208ca6f66fc99d9f77a
+    with:
+      reviewer_ref: a05eadf810ae5bd42cf2f208ca6f66fc99d9f77a
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
