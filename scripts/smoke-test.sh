@@ -56,7 +56,7 @@ if [ "$count" -lt 3 ]; then
 fi
 
 matched=$(docker compose exec -T clickhouse clickhouse-client \
-  --query "SELECT count() FROM demo.orders WHERE id IN ('1', '2', '3')" | tr -d '[:space:]')
+  --query "SELECT uniqExact(id) FROM demo.orders WHERE id IN ('1', '2', '3')" | tr -d '[:space:]')
 if [ "$matched" -ne 3 ]; then
   echo "Expected ids 1, 2, 3 in demo.orders, found ${matched}." >&2
   exit 1

@@ -26,7 +26,8 @@ SETTINGS
     kafka_group_name = 'clickhouse_orders',
     kafka_format = 'JSONEachRow',
     kafka_num_consumers = 1,
-    kafka_max_block_size = 1000;
+    kafka_max_block_size = 1000,
+    kafka_skip_broken_messages = 10;
 
 -- Move each Kafka message into the MergeTree table as it arrives.
 CREATE MATERIALIZED VIEW IF NOT EXISTS demo.orders_mv

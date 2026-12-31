@@ -66,6 +66,9 @@ docker compose down -v
 ## Notes
 
 - The Kafka engine table itself does not store data; the materialized view is what copies each batch into `demo.orders`.
+- `kafka_skip_broken_messages = 10` skips up to 10 malformed JSON messages per batch so one bad message does not stall the consumer.
+- ClickHouse (8123/9000) and Kafka (29092) are bound to `127.0.0.1` only; adjust `docker-compose.yml` if you need remote access.
+- A one-shot `kafka-init` service creates the `orders` topic before ClickHouse starts.
 - The init SQL runs only when the ClickHouse data volume is first created. After changing `clickhouse/init.sql`, run `docker compose down -v` and start again.
 - Kafka advertises `kafka:9092` to containers and `localhost:29092` to the host (for host-side producers such as `kcat`). The ClickHouse config points at `kafka:9092`.
 - The smoke test truncates `demo.orders` before producing, so stale rows from an earlier run do not hide a broken pipeline.
