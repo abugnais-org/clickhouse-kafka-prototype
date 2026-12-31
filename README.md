@@ -2,15 +2,70 @@
 
 Experimenting with ClickHouse's [Kafka table engine](https://clickhouse.com/docs/reference/engines/table-engines/integrations/kafka).
 
-Intended pipeline:
-
 ```text
-Kafka topic
-  -> ClickHouse Kafka engine table (stream consumer; does not store rows)
-  -> Materialized view
-  -> MergeTree table (stored data)
+Kafka topic "orders"
+  -> demo.orders_queue (Kafka engine table; stream consumer, stores no rows)
+  -> demo.orders_mv (materialized view)
+  -> demo.orders (MergeTree table; stores the rows)
 ```
 
-## Status
+## Run it
 
-Initial scaffolding. Add the Docker Compose stack, table DDL, and producer/consumer test scripts here.
+Requires Docker with Compose v2.
+
+```bash
+docker compose up -d
+./scripts/smoke-test.sh
+```
+
+The smoke test publishes three JSON orders to Kafka and waits for ClickHouse to consume them into `demo.orders`. Expected output:
+
+```text
+┌─id─┬─customer─┬─amount─┬──────────────created_at─┐
+│ 1  │ alice    │   42.5 │ 2026-12-31 01:00:00.000 │
+│ 2  │ bob      │  17.25 │ 2026-12-31 01:00:01.000 │
+│ 3  │ carol    │    100 │ 2026-12-31 01:00:02.000 │
+└────┴──────────┴────────┴─────────────────────────┘
+```
+
+Query it yourself:
+
+```bash
+docker compose exec clickhouse clickhouse-client \
+  --query "SELECT * FROM demo.orders ORDER BY created_at"
+```
+
+Produce messages from the host on `localhost:29092`:
+
+```bash
+docker compose exec -T kafka kafka-console-producer \
+  --bootstrap-server kafka:9092 --topic orders <<'JSON'
+{"id":"4","customer":"dave","amount":9.99,"created_at":"2026-12-31 01:00:03.000"}
+JSON
+```
+
+Inspect the consumer and destination tables:
+
+```bash
+docker compose exec clickhouse clickhouse-client --query "SELECT * FROM system.kafka_consumers FORMAT Vertical"
+docker compose exec clickhouse clickhouse-client --query "SELECT * FROM demo.orders"
+```
+
+Stop and delete volumes (including the ClickHouse data and Kafka logs):
+
+```bash
+docker compose down -v
+```
+
+## Files
+
+- `docker-compose.yml` — single-node KRaft Kafka and ClickHouse.
+- `clickhouse/init.sql` — database, MergeTree table, Kafka engine table, materialized view.
+- `scripts/smoke-test.sh` — publishes sample orders and verifies they land in ClickHouse.
+
+## Notes
+
+- The Kafka engine table itself does not store data; the materialized view is what copies each batch into `demo.orders`.
+- The init SQL runs only when the ClickHouse data volume is first created. After changing `clickhouse/init.sql`, run `docker compose down -v` and start again.
+- Kafka advertises `kafka:9092` to containers and `localhost:29092` to the host. The ClickHouse config points at `kafka:9092`.
+- `kafka_group_name` (`clickhouse_orders`) is the ClickHouse consumer group. Reset offsets by truncating `demo.orders` and recreating the view/table with a new group name if needed.
