@@ -40,27 +40,48 @@ docker compose exec -T kafka kafka-console-producer \
 JSON
 
 echo "Waiting for ClickHouse to consume messages..."
-count=0
+matched=0
 for _ in $(seq 1 20); do
-  count=$(docker compose exec -T clickhouse clickhouse-client \
-    --query "SELECT count() FROM demo.orders" | tr -d '[:space:]')
-  if [ "$count" -ge 3 ]; then
+  matched=$(docker compose exec -T clickhouse clickhouse-client \
+    --query "SELECT uniqExact(id) FROM demo.orders WHERE id IN ('1', '2', '3')" | tr -d '[:space:]')
+  if [ "$matched" -ge 3 ]; then
     break
   fi
   sleep 1
 done
 
-if [ "$count" -lt 3 ]; then
-  echo "Timed out waiting for messages: demo.orders has ${count} rows." >&2
+if [ "$matched" -lt 3 ]; then
+  echo "Timed out waiting for messages: found ${matched} distinct ids." >&2
   exit 1
 fi
 
-matched=$(docker compose exec -T clickhouse clickhouse-client \
-  --query "SELECT uniqExact(id) FROM demo.orders WHERE id IN ('1', '2', '3')" | tr -d '[:space:]')
-if [ "$matched" -ne 3 ]; then
-  echo "Expected ids 1, 2, 3 in demo.orders, found ${matched}." >&2
+echo "Publishing a duplicate id=1 with a newer timestamp to exercise ReplacingMergeTree..."
+docker compose exec -T kafka kafka-console-producer \
+  --bootstrap-server kafka:9092 \
+  --topic orders <<'JSON'
+{"id":"1","customer":"alice","amount":99.0,"created_at":"2026-12-31 01:00:03.000"}
+JSON
+
+updated=0
+for _ in $(seq 1 20); do
+  updated=$(docker compose exec -T clickhouse clickhouse-client \
+    --query "SELECT count() FROM demo.orders FINAL WHERE id = '1' AND amount = 99.0" | tr -d '[:space:]')
+  if [ "$updated" -ge 1 ]; then
+    break
+  fi
+  sleep 1
+done
+
+if [ "$updated" -lt 1 ]; then
+  echo "Timed out waiting for the updated id=1 row." >&2
   exit 1
 fi
+
+raw_count=$(docker compose exec -T clickhouse clickhouse-client \
+  --query "SELECT count() FROM demo.orders" | tr -d '[:space:]')
+dedup_count=$(docker compose exec -T clickhouse clickhouse-client \
+  --query "SELECT count() FROM demo.orders FINAL" | tr -d '[:space:]')
+echo "Raw rows: ${raw_count}; deduplicated rows (FINAL): ${dedup_count}"
 
 docker compose exec -T clickhouse clickhouse-client \
-  --query "SELECT id, customer, amount, created_at FROM demo.orders ORDER BY created_at FORMAT PrettyCompact"
+  --query "SELECT id, customer, amount, created_at FROM demo.orders FINAL ORDER BY id FORMAT PrettyCompact"
