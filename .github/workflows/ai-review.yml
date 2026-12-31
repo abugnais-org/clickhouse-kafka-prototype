@@ -26,8 +26,8 @@ jobs:
 
   ai-review:
     needs: guard
-    uses: abugnais-org/ai-review-workflow/.github/workflows/review.yml@a05eadf810ae5bd42cf2f208ca6f66fc99d9f77a
+    uses: abugnais-org/ai-review-workflow/.github/workflows/review.yml@b9ac89e57bdbd865be9d8edf7622465cbe4e0439
     with:
-      reviewer_ref: a05eadf810ae5bd42cf2f208ca6f66fc99d9f77a
+      reviewer_ref: b9ac89e57bdbd865be9d8edf7622465cbe4e0439
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
