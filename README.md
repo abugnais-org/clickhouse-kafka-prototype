@@ -35,7 +35,7 @@ docker compose exec clickhouse clickhouse-client \
   --query "SELECT * FROM demo.orders ORDER BY created_at"
 ```
 
-Produce messages from the host on `localhost:29092`:
+Produce another message into the topic:
 
 ```bash
 docker compose exec -T kafka kafka-console-producer \
@@ -67,5 +67,6 @@ docker compose down -v
 
 - The Kafka engine table itself does not store data; the materialized view is what copies each batch into `demo.orders`.
 - The init SQL runs only when the ClickHouse data volume is first created. After changing `clickhouse/init.sql`, run `docker compose down -v` and start again.
-- Kafka advertises `kafka:9092` to containers and `localhost:29092` to the host. The ClickHouse config points at `kafka:9092`.
+- Kafka advertises `kafka:9092` to containers and `localhost:29092` to the host (for host-side producers such as `kcat`). The ClickHouse config points at `kafka:9092`.
+- The smoke test truncates `demo.orders` before producing, so stale rows from an earlier run do not hide a broken pipeline.
 - `kafka_group_name` (`clickhouse_orders`) is the ClickHouse consumer group. Reset offsets by truncating `demo.orders` and recreating the view/table with a new group name if needed.
