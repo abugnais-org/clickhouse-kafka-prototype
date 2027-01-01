@@ -36,7 +36,7 @@ wait_for_consumer_assignment() {
   for _ in $(seq 1 60); do
     local assigned
     assigned=$(docker compose exec -T clickhouse clickhouse-client \
-      --query "SELECT count() FROM system.kafka_consumers WHERE database = 'demo' AND table = 'orders_queue' AND is_currently_used = 1" 2>/dev/null | tr -d '[:space:]')
+      --query "SELECT count() FROM system.kafka_consumers WHERE database = 'demo' AND table = 'orders_queue' AND is_currently_used = 1 AND length(assignments) > 0" 2>/dev/null | tr -d '[:space:]')
     if [ "${assigned:-0}" -ge 1 ]; then
       return 0
     fi
